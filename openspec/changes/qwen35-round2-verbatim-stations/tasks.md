@@ -24,7 +24,7 @@
 ## 4. 整合
 
 - [x] 4.1 全部測試通過；驗證：`python -m unittest discover -s tests` OK
-- [ ] 4.2 commit 到 `qwen35-round2` 分支並 push（main 不動），筆記本第 3 格 `BRANCH` 指向該分支，使 Colab 可 clone 到新資料與筆記本；驗證：GitHub 上該分支的 `notebooks/train_qwen35_colab.ipynb` 學習率為 5e-5、`BRANCH = 'qwen35-round2'`
+- [x] 4.2 commit 到 `qwen35-round2` 分支並 push（main 不動），筆記本第 3 格 `BRANCH` 指向該分支，使 Colab 可 clone 到新資料與筆記本；驗證：GitHub 上該分支的 `notebooks/train_qwen35_colab.ipynb` 學習率為 5e-5、`BRANCH = 'qwen35-round2'`
 - [ ] 4.3 在 Colab L4 執行第二輪，將 GGUF 以 `ollama create tymetro-qwen35-r2 -f Modelfile` 匯入；驗證：Drive 有新的 `val_compare.json`，`ollama run tymetro-qwen35-r2` 可對話
 - [ ] 4.4 對三個模型執行對照腳本，依規則決定預設模型並把結論寫進 `docs/qwen35-colab.md` 與 `MODEL_CARD.md`；驗證：結果檔存在，文件寫明各模型工具結果正確數與採用的預設模型
 
