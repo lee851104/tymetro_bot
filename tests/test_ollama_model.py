@@ -45,6 +45,12 @@ class OllamaModelTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return generate, evidence
 
+    def test_default_model_is_untuned_qwen35(self):
+        seen = []
+        with mock.patch.object(ollama_model, 'urlopen', fake_urlopen([SHOW], seen)):
+            ollama_model.load_ollama_generator()
+        self.assertEqual(seen[0][1]['model'], 'qwen3.5:9b')
+
     def test_structured_tool_call_round_trips_through_run_turn(self):
         seen = []
         generate, evidence = self.load([CALL, ANSWER], seen)

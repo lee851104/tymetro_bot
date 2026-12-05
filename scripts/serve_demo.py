@@ -92,7 +92,8 @@ def main():
     parser.add_argument('--engine', choices=('qwen', 'ollama', 'timetable'), default='qwen')
     parser.add_argument('--adapter', type=Path, default=DEFAULT_ADAPTER)
     parser.add_argument('--ollama-model', default=DEFAULT_OLLAMA_MODEL,
-                        help='Ollama model name from ollama create (engine ollama)')
+                        help='Ollama model name (engine ollama); default is the untuned qwen3.5:9b, '
+                             'pass e.g. tymetro-qwen35-r2 for a fine-tuned model')
     parser.add_argument('--ollama-url', default=DEFAULT_OLLAMA_URL)
     args = parser.parse_args()
     server = DemoServer(('127.0.0.1', args.port), Handler)

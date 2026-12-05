@@ -17,8 +17,8 @@
 - [x] 3.1 實作 `src/ollama_model.py`（`/api/chat`、`think:false`、溫度 0、context 4096、結構化工具呼叫轉回 Qwen3 文字、載入時檢查模型）
 - [x] 3.2 新增 `tests/test_ollama_model.py`（工具往返、字串參數、context 超限、模型不存在、無法連線），`python -m unittest tests.test_ollama_model` 通過
 - [x] 3.3 `serve_demo` 加 `--engine ollama`／`--ollama-model`／`--ollama-url`，`QwenChat` 模型名稱可設定，`web/app.js` 顯示後端名稱；以 `qwen3.5:9b` 啟動並查詢 A8→A13，確認回答來源為時刻表、顯示 10:07／10:08
-- [ ] 3.4 將 Colab 產出的 GGUF 以 `ollama create tymetro-qwen35 -f Modelfile` 匯入，確認可對話並回傳結構化工具呼叫；失敗時依 `docs/qwen35-colab.md` 備案處理並記錄結果
-- [ ] 3.5 以 `python -m scripts.serve_demo --engine ollama` 使用微調模型，對驗證情境實測並與 `qwen3.5:9b` 對照（例如「第二航廈」應對應 A13）
+- [x] 3.4 將 Colab 產出的 GGUF 以 `ollama create tymetro-qwen35 -f Modelfile` 匯入，確認可對話並回傳結構化工具呼叫；失敗時依 `docs/qwen35-colab.md` 備案處理並記錄結果（2026-12-05：Q4_K_M 5,831,992,544 bytes 匯入成功，網頁查詢可收到工具呼叫）
+- [x] 3.5 以 `python -m scripts.serve_demo --engine ollama` 使用微調模型，對驗證情境實測並與 `qwen3.5:9b` 對照（例如「第二航廈」應對應 A13）（2026-12-05，6 題：微調模型都改用站碼，但站碼錯誤，例如第二航廈→A12、高鐵桃園→A12→A1、林口→A1→A2，寵物題也亂答；原模型把站名直接傳給工具，前 3 題都查對。顯示的答案靠時刻表核對保住了 2 題。結論：這版微調不如原模型，需要第二輪調整）
 
 ## 4. 文件與整合
 

@@ -1,22 +1,53 @@
 # Qwen3.5-9B：Colab 訓練、Ollama 部署、接回網頁
 
-更新日期：2026-12-05。原本的 Qwen3 4B 流程（本機 RTX 4060、`scripts/train_lora.py`）維持不變；本文件是另一條並行路線。
+更新日期：2026-12-05（第二輪）。原本的 Qwen3 4B 流程（本機 RTX 4060、`scripts/train_lora.py`）維持不變；本文件是另一條並行路線。
 
 ## 總覽
 
 ```
 [Colab L4]  unsloth/Qwen3.5-9B（16-bit）──► LoRA 訓練（87 筆對話 → 120 筆回合樣本）
-                                           ├─► adapter、指標、驗證對照 → Google Drive
-                                           └─► 合併 + GGUF Q4_K_M + Modelfile → Google Drive
-[本機]      下載 GGUF ──► ollama create tymetro-qwen35 ──► serve_demo --engine ollama
+                                           ├─► adapter、指標、驗證對照 → Drive tymetro_qwen35/round2/
+                                           └─► 合併 + GGUF Q4_K_M + Modelfile → Drive tymetro_qwen35/round2/gguf/
+[本機]      下載 GGUF ──► ollama create tymetro-qwen35-r2 ──► compare_ollama 對照 ──► serve_demo --engine ollama
 ```
 
 | 檔案 | 用途 |
 | --- | --- |
 | `notebooks/train_qwen35_colab.ipynb` | Colab 筆記本，從上往下執行 |
+| `scripts/build_qwen35_notebook.py` | 產生上面的筆記本；改筆記本請改這支再執行 `python scripts/build_qwen35_notebook.py` |
 | `scripts/prepare_qwen35.py` | 把對話轉成 Qwen3.5 格式；`--check` 可在本機用 CPU 驗證 |
+| `scripts/compare_ollama.py` | 用固定題組比較多個 Ollama 模型（題組在 `data/eval/engine_comparison.jsonl`） |
 | `src/ollama_model.py` | 網頁助理的 Ollama 後端 |
-| `scripts/serve_demo.py --engine ollama` | 用 Ollama 模型啟動網頁 |
+| `scripts/serve_demo.py --engine ollama` | 用 Ollama 模型啟動網頁（預設 `qwen3.5:9b`） |
+
+## 第一輪結果與原因（2026-12-05）
+
+第一輪模型 `tymetro-qwen35` 在 Colab L4 訓練完成，GGUF（Q4_K_M，5,831,992,544 bytes）也成功匯入 Ollama，但網頁實測**比未微調的 `qwen3.5:9b` 差**：
+
+- 明確起訖站的 3 題，起訖站碼全都填錯，例如「第二航廈 → 台北車站」填成 A12→A1，「林口 → 新北產業園區」填成 A1→A2。原模型把站名直接交給工具，3 題都查對。
+- 寵物題答成「A12 動物園站有寵物專用電梯」，但訓練資料裡其實有正確答案（寵物要裝在籠內）。
+
+用 `scripts/compare_ollama.py` 跑固定題組（查詢時間 2026-09-21 10:00）重現了同樣的結果，結果檔為 `outputs/eval/engine_comparison_20261205-181639.json`：
+
+| 題目 | 預期 | `qwen3.5:9b` | `tymetro-qwen35`（第一輪） |
+| --- | --- | --- | --- |
+| E01 我在第二航廈，要去台北車站 | A13→A1 | ✓ 傳「第二航廈→台北車站」 | ✗ A12→A1 |
+| E02 從高鐵桃園站到機場第一航廈，只搭普通車 | A18→A12 | ✓ | ✗ A12→A1 |
+| E03 林口到新北產業園區最近的車 | A9→A3 | ✓ | ✗ A1→A2 |
+| E04 我要去台北車站 | 追問起站 | ✓ | ✓（但說航廈是「A1 或 A2」） |
+| E05 （接 E04）我在A3 | A3→A1 | ✗ 沒查班，又問一次時間 | ✓ |
+| E06 機場捷運可以帶寵物嗎？ | 不呼叫工具 | ✓（體型限制等細節是猜的） | ✓（但答案是亂編的） |
+| **工具結果正確** | | **5/6** | **3/6** |
+
+**原因**：系統提示要求「把站名交給工具辨識，不猜造站碼」，但訓練集 22 筆工具呼叫中有 11 筆自己把站名轉成站碼，5 筆照抄站碼，6 筆照抄站名。模型學到「要填站碼」，可是每站只出現 1～2 次，記不住對應關係，結果就填最常見的 A1、A12、A13。第一輪的評分也用參數完全比對，傳「第二航廈」會被判錯，等於鼓勵了錯的寫法。
+
+## 第二輪改了什麼
+
+- **工具參數一律照抄旅客原話**（18 筆改寫：訓練 11、驗證 7）。規則與檢查方式見 `data/training/README.md`；`python -m scripts.validate_training` 會擋下非原話或解析錯站的參數。
+- **評分看工具查到的結果**：筆記本報告「工具判斷正確」「工具結果正確」「完全一致」三個數字。模型填「A13」、標準答案是「第二航廈」時，仍算工具結果正確。
+- **學習率 1e-4 → 5e-5**，其他超參數不變。
+- **成果存到 Drive 的 `tymetro_qwen35/round2/`**，不覆蓋第一輪；模型以 `tymetro-qwen35-r2` 匯入。
+- **修正筆記本第 2 格（安裝）的語法錯誤**：第一輪後加入的提示訊息中混入換行，整格會在安裝前就報 SyntaxError。
 
 ## 與 4B 版本的差異（為什麼這樣做）
 
@@ -26,58 +57,75 @@
 - **每個助理回覆一筆樣本**：Qwen3.5 只在「最後一個使用者訊息之後」的回覆加空的 `<think></think>`，整段多輪對話一起遮罩會讓前面回合用推論時不會出現的格式訓練。因此每個回覆拆成一筆（只含它之前的對話），只對該回覆算 loss，格式與 `enable_thinking=False` 推論完全一致。
 - **關閉思考模式**：訓練資料沒有推理過程，Ollama 端也以 `think: false` 呼叫。
 
-本機已用真實 Qwen3.5 tokenizer 驗證：120 筆樣本全部通過前綴與遮罩檢查（最長 1,068 tokens），筆記本的工具呼叫評分對 120 筆標準答案全數判定正確。
+本機已用真實 Qwen3.5 tokenizer 驗證第二輪資料：120 筆樣本全部通過前綴與遮罩檢查（最長 1,069 tokens）；評分器對 120 筆標準答案三項皆 120/120，去掉換行的版本也是。
 
 ## 步驟
 
 ### 1. 把專案推上 GitHub
 筆記本會 `git clone` 公開儲存庫取得資料與 `scripts/prepare_qwen35.py`，所以這些檔案要先 commit 並 push。
 
+第二輪先放在 `qwen35-round2` 分支驗證，筆記本第 3 格的 `BRANCH` 指向這個分支。對照結果確認後再合併到 main；**合併前要把 `scripts/build_qwen35_notebook.py` 的 `BRANCH` 改回 `'main'` 並重新產生筆記本**，否則 main 上的筆記本仍會去抓分支。
+
 ### 2. 在 Colab 執行筆記本
-1. 用 Colab 開啟 `notebooks/train_qwen35_colab.ipynb`（可從 GitHub 開，或上傳）。
+1. 用 Colab 開啟分支上的筆記本：<https://colab.research.google.com/github/lee851104/tymetro_bot/blob/qwen35-round2/notebooks/train_qwen35_colab.ipynb>（也可以從 GitHub 下載後上傳）。
 2. 執行階段類型選 **L4 GPU**。
-3. 逐格執行。成果在 Drive 的 `MyDrive/tymetro_qwen35/`：
+3. 逐格執行。第 2 格安裝完要選「執行階段 → 重新啟動工作階段」，之後跳過第 2 格，從第 1、3、4 格繼續。成果在 Drive 的 `MyDrive/tymetro_qwen35/round2/`：
 
 | 路徑 | 內容 |
 | --- | --- |
 | `adapter/` | LoRA adapter（保底，可重新合併） |
-| `train_metrics.json` | 訓練前後驗證 loss、顯存尖峰、耗時 |
-| `val_compare.json` | 原模型與微調後在 26 筆驗證樣本的逐筆輸出 |
+| `train_metrics.json` | 學習率、訓練前後驗證 loss、顯存尖峰、耗時 |
+| `val_compare.json` | `summary`（三項分數）與原模型、微調後在 26 筆驗證樣本的逐筆輸出 |
 | `gguf/*.gguf`、`gguf/Modelfile` | 給 Ollama 的模型與設定 |
 
 ### 3. 匯入本機 Ollama
-把 Drive 的 `tymetro_qwen35/gguf/` 下載到專案的 `outputs/qwen35_gguf/`（`outputs/` 不進 Git），然後：
+把 Drive `tymetro_qwen35/round2/gguf/` 裡的 `.gguf` 和 `Modelfile` 下載到專案的 `outputs\qwen35_r2_gguf\`（`outputs/` 不進 Git）。兩個檔要在同一個資料夾；Drive 打包下載若在檔名加上 `-001`，請改回 Modelfile 裡 `FROM` 寫的檔名。然後：
 
 ```powershell
-cd outputs\qwen35_gguf
-ollama create tymetro-qwen35 -f Modelfile
-ollama run tymetro-qwen35 "你好，請自我介紹"
+cd outputs\qwen35_r2_gguf
+ollama create tymetro-qwen35-r2 -f Modelfile
+ollama run tymetro-qwen35-r2 "你好，請自我介紹"
 ```
 
-### 4. 啟動網頁助理
+`ollama run` 直接對話時沒有站務提示和查班工具，會開思考模式、用一般口吻回答，這是正常的；實際效果要看下一步的對照。
+
+### 4. 對照三個模型
+回專案根目錄：
 
 ```powershell
-python -m scripts.serve_demo --engine ollama
+.venv\Scripts\python.exe -m scripts.compare_ollama --models qwen3.5:9b tymetro-qwen35 tymetro-qwen35-r2
 ```
 
-開 <http://127.0.0.1:8765>。預設模型名稱 `tymetro-qwen35`；要換模型用 `--ollama-model`，例如拿未微調的 `qwen3.5:9b` 對照：
+結果寫到 `outputs/eval/engine_comparison_<時間>.json`，畫面會印出各模型的「工具結果正確數」。**微調模型的工具結果正確數不低於 `qwen3.5:9b`、且至少一題判定勝過它，才改成預設模型**；否則維持 `qwen3.5:9b`。回答原文也在結果檔裡，請人工看一下有沒有亂答。
+
+### 5. 啟動網頁助理
 
 ```powershell
-python -m scripts.serve_demo --engine ollama --ollama-model qwen3.5:9b
+.venv\Scripts\python.exe -m scripts.serve_demo --engine ollama
+```
+
+開 <http://127.0.0.1:8765>。預設模型是 `qwen3.5:9b`；要用微調模型加 `--ollama-model`：
+
+```powershell
+.venv\Scripts\python.exe -m scripts.serve_demo --engine ollama --ollama-model tymetro-qwen35-r2
 ```
 
 網頁的班表答案仍經 `timetable_guard` 依核對資料產生，模型原始輸出在「查詢依據」裡。
 
 ## 已確認與未確認
 
-**已在本機確認**
-- Ollama 後端搭配未微調的 `qwen3.5:9b`（Ollama 0.40.21）可完成「呼叫工具 → 取得班表 → 回答」整個流程。未微調模型會把「第二航廈」對成 A2（應為 A13），追問時舉了不在機捷上的「板橋站」——這正是微調要修正的。
-- 資料轉換、遮罩、評分程式（見上）。
+**已確認**
+- Colab L4 可用 16-bit 載入並訓練 Qwen3.5-9B（第一輪完成）。
+- 自製 Qwen3.5 GGUF（Q4_K_M）可以用 `ollama create` 匯入 Ollama，網頁可收到結構化工具呼叫（第一輪，Ollama 0.40.21）。
+- Ollama 後端搭配 `qwen3.5:9b` 可完成「呼叫工具 → 取得班表 → 回答」整個流程。
+- 第二輪的資料轉換、遮罩、評分程式（見上）。
 
-**尚未確認（要等第一次 Colab 執行）**
-- 目前 Colab 環境安裝最新 Unsloth 後能否順利載入 Qwen3.5（文件中的版本需求為 transformers v5）。
-- L4 的實際顯存是否足夠。
-- **自製 Qwen3.5 GGUF 能否被 Ollama 匯入。** Unsloth 文件（2026 年 3 月）寫到 Qwen3.5 GGUF 因視覺模組分檔而無法在 Ollama 使用；本機 Ollama 已能執行官方 `qwen3.5:9b`，但自製純文字 GGUF 是否可用仍須實測。
+**尚未確認**
+- 第二輪模型是否勝過 `qwen3.5:9b`（要等 Colab 第二輪與對照結果）。
+- 第一輪的顯存尖峰與驗證集分數：在 Drive `tymetro_qwen35/train_metrics.json`、`val_compare.json`，尚未下載記錄。
+
+**已知限制（與模型無關）**
+- `timetable_guard` 有些問法解析不出起訖站，例如「林口到新北產業園區最近的車」、「A9到A3最近的車」，以及先問目的地、下一句才補起站的情況。這時就算模型查對了，網頁也只會顯示追問，需要另外修正。
 
 ## 匯入 Ollama 失敗時的備案
 

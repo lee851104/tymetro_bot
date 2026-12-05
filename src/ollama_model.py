@@ -13,7 +13,9 @@ from urllib.request import Request, urlopen
 from src.model_inference import GENERATION_CONFIG
 
 DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
-DEFAULT_OLLAMA_MODEL = 'tymetro-qwen35'
+# The untuned model stays the default until a fine-tuned one beats it on
+# data/eval/engine_comparison.jsonl (scripts/compare_ollama.py).
+DEFAULT_OLLAMA_MODEL = 'qwen3.5:9b'
 REQUEST_TIMEOUT = 240
 # Qwen3.5's tool preamble is ~700 tokens; history adds up to three turns.
 CONTEXT_LENGTH = 4096

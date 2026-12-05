@@ -37,6 +37,18 @@ CAPABILITY_REPLACEMENTS = {
 }
 
 
+# Tool arguments copy the traveler's own station wording so the tool resolves
+# names, matching SYSTEM_PROMPT. Originals keep their reviewed codes for audit;
+# each entry is (traveler wording, reviewed codes).
+TOOL_ARGUMENT_WORDING = {
+    "001": (("A8 長庚醫院站", "機場第二航廈"), ("A8", "A13")),
+    "002": (("A9 林口站", "台北車站"), ("A9", "A1")),
+    "003": (("老街溪站", "機場第一航廈"), ("A22", "A12")),
+    "004": (("高鐵桃園站", "台北車站"), ("A18", "A1")),
+    "042": (("大園站", "第一航廈"), ("A15", "A12")),
+}
+
+
 def system_message(at=None):
     return {"role": "system", "content": SYSTEM_PROMPT + (
         f"\n目前臺灣時間：{at}" if at else "\n目前未提供系統時間。")}
@@ -80,14 +92,17 @@ def build_training(root=ROOT):
         if at:
             index = next(i for i, msg in enumerate(row["messages"]) if "tool_calls" in msg)
             args = row["messages"][index]["tool_calls"][0]["function"]["arguments"]
-            row["messages"] = row["messages"][:index] + exchange(
-                args["起站"], args["目的站"], at, root)
+            wording, codes = TOOL_ARGUMENT_WORDING[identifier]
+            if (args["起站"], args["目的站"]) != codes:
+                raise ValueError(f"{identifier}: reviewed tool codes changed; update TOOL_ARGUMENT_WORDING")
+            row["messages"] = row["messages"][:index] + exchange(*wording, at, root)
             prefix = {
                 "002": "直達車不停 A9。", "003": "直達車不停 A22；目前無法比較轉乘後的抵達時間。",
                 "042": "請搭往機場、台北方向的車。",
             }.get(identifier, "")
             row["messages"][-1]["content"] = prefix + row["messages"][-1]["content"]
-            provenance = {"kind": "reviewed_normal_cache_tool", "source_id": identifier}
+            provenance = {"kind": "reviewed_normal_cache_tool", "source_id": identifier,
+                          "route_codes": list(codes)}
         if identifier == "012":
             row["messages"][-1]["content"] = (
                 "直達車不停 A10 山鼻站，可從 A3 搭普通車不換車抵達。"
@@ -106,9 +121,12 @@ def build_training(root=ROOT):
         else:
             messages.append({"role": "assistant", "content": case["answer"]})
             kind = "authored_behavior"
+        provenance = {"kind": kind, "fixture": case.get("fixture")}
+        if "route_codes" in case:
+            provenance["route_codes"] = case["route_codes"]
         rows.append({"id": case["id"], "scenario_group": case["group"],
                      "messages": messages, "tools": [copy.deepcopy(TOOL_SCHEMA)],
-                     "provenance": {"kind": kind, "fixture": case.get("fixture")}})
+                     "provenance": provenance})
         partitions[case["id"]] = case["split"]
     train = [row for row in rows if partitions[row["id"]] == "train"]
     val = [row for row in rows if partitions[row["id"]] == "val"]

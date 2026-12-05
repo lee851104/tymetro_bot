@@ -40,6 +40,42 @@ class TrainingBundleTests(unittest.TestCase):
             self.assertTrue(any("content differs" in err for err in errors))
             self.assertTrue(any("changed input/output" in err for err in errors))
 
+    def _validate_mutated(self, identifier, mutate):
+        """Apply the same mutation to every partition file holding the row."""
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            for path in (ROOT / "data/training").glob("*.json*"):
+                (output / path.name).write_bytes(path.read_bytes())
+            for name in ("all.jsonl", "train.jsonl", "val.jsonl"):
+                path = output / name
+                rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                for row in rows:
+                    if row["id"] == identifier:
+                        mutate(row)
+                path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+            return validate_bundle(ROOT, output)
+
+    def test_tool_arguments_copy_traveler_wording(self):
+        rows = {row["id"]: row for row in build_training()[0]}
+        call = next(m for m in rows["T003"]["messages"] if m.get("tool_calls"))
+        self.assertEqual(call["tool_calls"][0]["function"]["arguments"]["起站"], "第一航廈")
+        self.assertEqual(rows["T003"]["provenance"]["route_codes"], ["A12", "A22"])
+
+    def test_station_code_argument_is_rejected(self):
+        def to_codes(row):
+            call = next(m for m in row["messages"] if m.get("tool_calls"))
+            call["tool_calls"][0]["function"]["arguments"].update({"起站": "A12", "目的站": "A22"})
+        errors = self._validate_mutated("T003", to_codes)
+        self.assertIn("T003: 起站 'A12' is not the traveler's wording", errors)
+        self.assertIn("T003: 目的站 'A22' is not the traveler's wording", errors)
+
+    def test_route_codes_mismatch_is_rejected(self):
+        def wrong_codes(row):
+            row["provenance"]["route_codes"] = ["A13", "A22"]
+        errors = self._validate_mutated("T003", wrong_codes)
+        self.assertIn("T003: 起站 '第一航廈' resolves to A12, expected A13", errors)
+        self.assertIn("T003: tool result stations differ from route_codes", errors)
+
     def test_tool_filters_express_and_does_not_claim_live_status(self):
         result = dispatch_tool("get_next_trains", {"起站": "A8", "目的站": "A10", "查詢時間": "2026-09-21T10:00:00+08:00"})
         self.assertEqual(result["status"], "ok")

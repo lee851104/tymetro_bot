@@ -2,13 +2,41 @@
 
 import hashlib
 import json
+import unicodedata
 from pathlib import Path
 
 from scripts.validate_data import load_jsonl
 from src.bot_tools import TOOL_SCHEMA
+from src.station_routes import resolve_station
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Results that mean the tool could not settle the station from the wording.
+STATION_UNRESOLVED = {"station_needs_clarification", "invalid_station"}
+
+
+def _nfkc(text):
+    return unicodedata.normalize("NFKC", text)
+
+
+def check_station_arguments(label, args, said, route_codes, stations, aliases_path):
+    """Arguments copy the traveler's wording and resolve to the reviewed stations."""
+    errors = []
+    for slot in ("起站", "目的站"):
+        value = args.get(slot)
+        if not isinstance(value, str):
+            continue
+        if not any(_nfkc(value) in _nfkc(text) for text in said):
+            errors.append(f"{label}: {slot} {value!r} is not the traveler's wording")
+    if route_codes:
+        for slot, code in zip(("起站", "目的站"), route_codes):
+            try:
+                got = resolve_station(args.get(slot, ""), stations, aliases_path)
+            except ValueError as exc:
+                got = f"unresolved ({exc})"
+            if got != code:
+                errors.append(f"{label}: {slot} {args.get(slot)!r} resolves to {got}, expected {code}")
+    return errors
 
 
 def validate_bundle(root=ROOT, data_dir=None):
@@ -51,9 +79,16 @@ def validate_bundle(root=ROOT, data_dir=None):
                 continue
             if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
                 errors.append(f"changed input/output: {name}; rebuild training bundle")
+    aliases_path = root / "data/station_aliases.json"
+    try:
+        stations = json.loads((root / "data/timetable/cache.json").read_text(encoding="utf-8"))["stations"]
+    except (OSError, ValueError, KeyError) as exc:
+        return errors + [f"station list unavailable: {exc}"]
     for row in all_rows:
         label = row["id"]
         messages = row.get("messages", [])
+        route_codes = (row.get("provenance") or {}).get("route_codes")
+        said = []
         if row.get("tools") != [TOOL_SCHEMA]:
             errors.append(f"{label}: unexpected tool schema")
         if (len(messages) < 3 or messages[0].get("role") != "system"
@@ -72,6 +107,8 @@ def validate_bundle(root=ROOT, data_dir=None):
                 errors.append(f"{label}: invalid role order")
             if waiting is not None and role != "tool":
                 errors.append(f"{label}: unanswered tool call")
+            if role == "user" and isinstance(message.get("content"), str):
+                said.append(message["content"])
             if message.get("tool_calls"):
                 calls = message["tool_calls"]
                 if role != "assistant" or len(calls) != 1:
@@ -85,6 +122,8 @@ def validate_bundle(root=ROOT, data_dir=None):
                     errors.append(f"{label}: invalid tool arguments")
                 if args.get("查詢時間", "not supplied") not in messages[0]["content"]:
                     errors.append(f"{label}: query time lacks runtime context")
+                if isinstance(args, dict):
+                    errors += check_station_arguments(label, args, said, route_codes, stations, aliases_path)
                 waiting = args
             elif role == "tool":
                 if waiting is None or message.get("name") != "get_next_trains":
@@ -98,6 +137,12 @@ def validate_bundle(root=ROOT, data_dir=None):
                             or output.get("arrival_time_available") is not False
                             or output.get("direct_only") is not True):
                         errors.append(f"{label}: fabricated capabilities")
+                    status = output.get("status")
+                    if not route_codes and status not in STATION_UNRESOLVED:
+                        errors.append(f"{label}: resolved tool case lacks route_codes")
+                    if (route_codes and status == "ok"
+                            and [output.get("origin"), output.get("destination")] != list(route_codes)):
+                        errors.append(f"{label}: tool result stations differ from route_codes")
                     trains = output["next_trains"]
                     if (not isinstance(trains, list) or len(trains) > 2
                             or bool(trains) != (output.get("status") == "ok")):
