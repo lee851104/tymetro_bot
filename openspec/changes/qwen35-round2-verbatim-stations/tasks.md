@@ -30,6 +30,6 @@
 
 ## Workflow follow-up
 
-- 依 4.4 的結論決定是否把 `qwen35-round2` 合併到 main；合併前先把 `scripts/build_qwen35_notebook.py` 的 `BRANCH` 改回 `'main'` 並重新產生筆記本。
+- 依 4.4 的結論決定是否把 `qwen35-round2` 合併到 main；合併前先把 `scripts/build_qwen35_notebook.py` 的 `BRANCH` 改回 `'main'` 並重新產生筆記本。（2026-12-05 第二輪通過對照，`BRANCH` 已改回 `'main'` 並合併）
 - 本 change archive 前，先補完 `add-qwen35-colab-ollama` 任務 2.4 並 archive 該 change，讓 `qwen35-model-training` 與 `local-model-backend` 進入主 spec。
 - 審查通過後 archive 本 change。

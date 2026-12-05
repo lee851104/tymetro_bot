@@ -22,7 +22,7 @@ md(r"""
 
 **開始前**
 1. 上方選單「執行階段 → 變更執行階段類型」選 **L4 GPU**（24 GB）。L4 若顯示記憶體不足，改選 **A100**。
-2. 專案要先 push 到 GitHub（筆記本會 `git clone` 取得資料與轉換程式）。第二輪從 `qwen35-round2` 分支取得，見第 3 格的 `BRANCH`。
+2. 專案要先 push 到 GitHub（筆記本會 `git clone` 取得資料與轉換程式）。要 clone 的分支見第 3 格的 `BRANCH`（預設 `main`）。
 3. 從上往下逐格執行。所有成果都存到 Google Drive 的 `tymetro_qwen35/round2/`，斷線不會遺失。
 
 **第二輪改了什麼**：第一輪的訓練資料有一半把站名自己轉成站碼，模型學到亂填站碼（例如第二航廈填成 A12），比原模型還差。第二輪資料一律照抄旅客說的站名，交給查班工具辨識；評分改成比對工具查到的結果；學習率從 1e-4 降到 5e-5。
@@ -64,7 +64,7 @@ print('✅ 安裝完成。請選「執行階段 → 重新啟動工作階段」�
 md("## 3. 取得專案資料")
 code(r"""
 REPO = 'https://github.com/lee851104/tymetro_bot.git'
-BRANCH = 'qwen35-round2'   # 第二輪在分支上驗證；合併到 main 時改回 'main'
+BRANCH = 'main'   # 在分支上驗證新一輪時改成該分支；合併到 main 前改回 'main'
 !rm -rf /content/tymetro_bot && git clone -q --depth 1 -b {BRANCH} {REPO} /content/tymetro_bot
 %cd /content/tymetro_bot
 !wc -l data/training/train.jsonl data/training/val.jsonl

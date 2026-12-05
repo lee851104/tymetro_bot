@@ -87,10 +87,10 @@
 ### 1. 把專案推上 GitHub
 筆記本會 `git clone` 公開儲存庫取得資料與 `scripts/prepare_qwen35.py`，所以這些檔案要先 commit 並 push。
 
-第二輪先放在 `qwen35-round2` 分支驗證，筆記本第 3 格的 `BRANCH` 指向這個分支。對照結果確認後再合併到 main；**合併前要把 `scripts/build_qwen35_notebook.py` 的 `BRANCH` 改回 `'main'` 並重新產生筆記本**，否則 main 上的筆記本仍會去抓分支。
+筆記本第 3 格的 `BRANCH` 決定 clone 哪個分支，預設 `main`。第二輪曾先放在 `qwen35-round2` 分支驗證，對照通過後才合併到 main。之後要在分支上試新一輪時，改 `scripts/build_qwen35_notebook.py` 的 `BRANCH` 並重新產生筆記本；**合併前要改回 `'main'` 再重新產生一次**，否則 main 上的筆記本仍會去抓分支。
 
 ### 2. 在 Colab 執行筆記本
-1. 用 Colab 開啟分支上的筆記本：<https://colab.research.google.com/github/lee851104/tymetro_bot/blob/qwen35-round2/notebooks/train_qwen35_colab.ipynb>（也可以從 GitHub 下載後上傳）。
+1. 用 Colab 開啟筆記本：<https://colab.research.google.com/github/lee851104/tymetro_bot/blob/main/notebooks/train_qwen35_colab.ipynb>（也可以從 GitHub 下載後上傳）。
 2. 執行階段類型選 **L4 GPU**。
 3. 逐格執行。第 2 格安裝完要選「執行階段 → 重新啟動工作階段」，之後跳過第 2 格，從第 1、3、4 格繼續。成果在 Drive 的 `MyDrive/tymetro_qwen35/round2/`：
 
