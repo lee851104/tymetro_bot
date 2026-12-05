@@ -45,11 +45,12 @@ class OllamaModelTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return generate, evidence
 
-    def test_default_model_is_untuned_qwen35(self):
+    def test_default_model_is_round2_finetune(self):
         seen = []
         with mock.patch.object(ollama_model, 'urlopen', fake_urlopen([SHOW], seen)):
             ollama_model.load_ollama_generator()
-        self.assertEqual(seen[0][1]['model'], 'qwen3.5:9b')
+        self.assertEqual(seen[0][1]['model'], 'tymetro-qwen35-r2')
+        self.assertEqual(ollama_model.BASE_OLLAMA_MODEL, 'qwen3.5:9b')
 
     def test_structured_tool_call_round_trips_through_run_turn(self):
         seen = []
@@ -80,7 +81,7 @@ class OllamaModelTests(unittest.TestCase):
     def test_missing_model_and_unreachable_server_fail_at_load(self):
         missing = HTTPError('u', 404, 'nf', {}, io.BytesIO(b'{"error":"model not found"}'))
         with mock.patch.object(ollama_model, 'urlopen', fake_urlopen([missing], [])):
-            with self.assertRaisesRegex(ValueError, 'not installed'):
+            with self.assertRaisesRegex(ValueError, "not installed.*--ollama-model, e.g. qwen3.5:9b"):
                 ollama_model.load_ollama_generator('nope')
         with mock.patch.object(ollama_model, 'urlopen', fake_urlopen([URLError('refused')], [])):
             with self.assertRaises(ConnectionError):

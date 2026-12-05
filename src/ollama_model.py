@@ -13,9 +13,12 @@ from urllib.request import Request, urlopen
 from src.model_inference import GENERATION_CONFIG
 
 DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
-# The untuned model stays the default until a fine-tuned one beats it on
-# data/eval/engine_comparison.jsonl (scripts/compare_ollama.py).
-DEFAULT_OLLAMA_MODEL = 'qwen3.5:9b'
+# Untuned Qwen3.5 from the Ollama library; fine-tuned models are compared with it.
+BASE_OLLAMA_MODEL = 'qwen3.5:9b'
+# A fine-tuned model is the default only while it beats the base model on
+# data/eval/engine_comparison.jsonl (scripts/compare_ollama.py). Round 2 did on
+# 2026-12-05: 6/6 against 5/6. Its GGUF is not in Git; see docs/qwen35-colab.md.
+DEFAULT_OLLAMA_MODEL = 'tymetro-qwen35-r2'
 REQUEST_TIMEOUT = 240
 # Qwen3.5's tool preamble is ~700 tokens; history adds up to three turns.
 CONTEXT_LENGTH = 4096
@@ -69,7 +72,9 @@ def load_ollama_generator(model=DEFAULT_OLLAMA_MODEL, base_url=DEFAULT_OLLAMA_UR
     try:
         details = _post(base_url, '/api/show', {'model': model}, timeout=30)
     except ValueError as exc:  # Ollama answers 404 for an unknown model.
-        raise ValueError(f'Ollama model {model!r} is not installed; run ollama create first') from exc
+        raise ValueError(f'Ollama model {model!r} is not installed; import it with ollama create '
+                         f'(docs/qwen35-colab.md) or choose another with --ollama-model, '
+                         f'e.g. {BASE_OLLAMA_MODEL}') from exc
     evidence = {
         'runtime': 'Ollama', 'ollama_model': model, 'ollama_url': base_url,
         'model_family': details.get('details', {}).get('family'),

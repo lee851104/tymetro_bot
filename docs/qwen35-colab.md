@@ -1,6 +1,6 @@
 # Qwen3.5-9B：Colab 訓練、Ollama 部署、接回網頁
 
-更新日期：2026-12-05（第二輪）。原本的 Qwen3 4B 流程（本機 RTX 4060、`scripts/train_lora.py`）維持不變；本文件是另一條並行路線。
+更新日期：2026-12-05（第二輪完成，`tymetro-qwen35-r2` 已設為 Ollama 預設模型）。原本的 Qwen3 4B 流程（本機 RTX 4060、`scripts/train_lora.py`）維持不變；本文件是另一條並行路線。
 
 ## 總覽
 
@@ -18,7 +18,7 @@
 | `scripts/prepare_qwen35.py` | 把對話轉成 Qwen3.5 格式；`--check` 可在本機用 CPU 驗證 |
 | `scripts/compare_ollama.py` | 用固定題組比較多個 Ollama 模型（題組在 `data/eval/engine_comparison.jsonl`） |
 | `src/ollama_model.py` | 網頁助理的 Ollama 後端 |
-| `scripts/serve_demo.py --engine ollama` | 用 Ollama 模型啟動網頁（預設 `qwen3.5:9b`） |
+| `scripts/serve_demo.py --engine ollama` | 用 Ollama 模型啟動網頁（預設 `tymetro-qwen35-r2`） |
 
 ## 第一輪結果與原因（2026-12-05）
 
@@ -48,6 +48,29 @@
 - **學習率 1e-4 → 5e-5**，其他超參數不變。
 - **成果存到 Drive 的 `tymetro_qwen35/round2/`**，不覆蓋第一輪；模型以 `tymetro-qwen35-r2` 匯入。
 - **修正筆記本第 2 格（安裝）的語法錯誤**：第一輪後加入的提示訊息中混入換行，整格會在安裝前就報 SyntaxError。
+
+## 第二輪結果（2026-12-05）：改為預設模型
+
+第二輪 GGUF（Q4_K_M，5,831,992,544 bytes，與第一輪大小相同但內容不同）以 `tymetro-qwen35-r2` 匯入。三個模型跑同一組對照題（查詢時間 2026-09-21 10:00），結果檔為 `outputs/eval/engine_comparison_20261205-224711.json`：
+
+| 題目 | 預期 | `qwen3.5:9b` | `tymetro-qwen35`（第一輪） | `tymetro-qwen35-r2`（第二輪） |
+| --- | --- | --- | --- | --- |
+| E01 我在第二航廈，要去台北車站 | A13→A1 | ✓ | ✗ A12→A1 | ✓ 傳「第二航廈→台北車站」 |
+| E02 從高鐵桃園站到機場第一航廈，只搭普通車 | A18→A12 | ✓ | ✗ | ✓ 傳「高鐵桃園站→機場第一航廈」 |
+| E03 林口到新北產業園區最近的車 | A9→A3 | ✓ | ✗ | ✓ 傳「林口→新北產業園區」 |
+| E04 我要去台北車站 | 追問起站 | ✓ | ✓ | ✓ |
+| E05 （接 E04）我在A3 | A3→A1 | ✗ 沒查班 | ✓ | ✓ 傳「A3→台北車站」 |
+| E06 機場捷運可以帶寵物嗎？ | 不呼叫工具 | ✓ | ✓ | ✓ |
+| **工具結果正確** | | **5/6** | **3/6** | **6/6** |
+
+依規則（工具結果正確數不低於原模型，且至少一題勝過它），第二輪 6/6、原模型 5/6，並在 E05 勝出，因此 `--engine ollama` 的預設改為 `tymetro-qwen35-r2`。
+
+人工檢查回答原文：
+- 第二輪的工具參數全部照抄旅客原話。E01–E03、E05 最終回答的發車時間與車種，和直接查工具的結果一致（例如 E05：10:11 尖峰增停直達車、10:17 普通車）。
+- 寵物題回答「寵物應裝在寵物籠或寵物袋中」，方向和訓練資料第 019 題一致，沒有編造規定。但少了「頭、尾、四肢不能露出」「每位旅客限帶一件」，而「寵物袋」原稿沒有。原模型則編出「體長不超過 60 公分」等規定。
+- E04 追問時要旅客提供「含時區的 ISO 8601 時間」，對旅客來說太技術；原模型問得比較自然。
+- 原模型在 E05 把 A3 說成「板橋站」，這是錯的（A3 是新北產業園區）。
+- 只有 6 題，樣本很小；Colab 26 筆驗證樣本的分數見下方「尚未確認」。
 
 ## 與 4B 版本的差異（為什麼這樣做）
 
@@ -96,7 +119,7 @@ ollama run tymetro-qwen35-r2 "你好，請自我介紹"
 .venv\Scripts\python.exe -m scripts.compare_ollama --models qwen3.5:9b tymetro-qwen35 tymetro-qwen35-r2
 ```
 
-結果寫到 `outputs/eval/engine_comparison_<時間>.json`，畫面會印出各模型的「工具結果正確數」。**微調模型的工具結果正確數不低於 `qwen3.5:9b`、且至少一題判定勝過它，才改成預設模型**；否則維持 `qwen3.5:9b`。回答原文也在結果檔裡，請人工看一下有沒有亂答。
+結果寫到 `outputs/eval/engine_comparison_<時間>.json`，畫面會印出各模型的「工具結果正確數」。**微調模型的工具結果正確數不低於 `qwen3.5:9b`、且至少一題判定勝過它，才改成預設模型**；否則維持 `qwen3.5:9b`。回答原文也在結果檔裡，請人工看一下有沒有亂答。第二輪已通過（見「第二輪結果」）；之後若有新的微調模型，要和 `qwen3.5:9b` 及目前預設一起比較，同樣依這條規則決定。不指定 `--models` 時，腳本預設比較 `qwen3.5:9b` 與目前預設模型。
 
 ### 5. 啟動網頁助理
 
@@ -104,10 +127,10 @@ ollama run tymetro-qwen35-r2 "你好，請自我介紹"
 .venv\Scripts\python.exe -m scripts.serve_demo --engine ollama
 ```
 
-開 <http://127.0.0.1:8765>。預設模型是 `qwen3.5:9b`；要用微調模型加 `--ollama-model`：
+開 <http://127.0.0.1:8765>。預設模型是 `tymetro-qwen35-r2`。這個模型的 GGUF 不在 Git 裡，別台電腦要先照第 3 步匯入；沒有的話，改用未微調模型：
 
 ```powershell
-.venv\Scripts\python.exe -m scripts.serve_demo --engine ollama --ollama-model tymetro-qwen35-r2
+.venv\Scripts\python.exe -m scripts.serve_demo --engine ollama --ollama-model qwen3.5:9b
 ```
 
 網頁的班表答案仍經 `timetable_guard` 依核對資料產生，模型原始輸出在「查詢依據」裡。
@@ -119,13 +142,15 @@ ollama run tymetro-qwen35-r2 "你好，請自我介紹"
 - 自製 Qwen3.5 GGUF（Q4_K_M）可以用 `ollama create` 匯入 Ollama，網頁可收到結構化工具呼叫（第一輪，Ollama 0.40.21）。
 - Ollama 後端搭配 `qwen3.5:9b` 可完成「呼叫工具 → 取得班表 → 回答」整個流程。
 - 第二輪的資料轉換、遮罩、評分程式（見上）。
+- 第二輪模型在固定對照題組勝過 `qwen3.5:9b`（6/6 對 5/6），已設為預設。
 
 **尚未確認**
-- 第二輪模型是否勝過 `qwen3.5:9b`（要等 Colab 第二輪與對照結果）。
-- 第一輪的顯存尖峰與驗證集分數：在 Drive `tymetro_qwen35/train_metrics.json`、`val_compare.json`，尚未下載記錄。
+- 第二輪的顯存尖峰、訓練前後驗證 loss 與 26 筆驗證樣本的三項分數：在 Drive `tymetro_qwen35/round2/train_metrics.json`、`val_compare.json`，尚未下載記錄。
+- 第一輪的同一組數字：在 Drive `tymetro_qwen35/train_metrics.json`、`val_compare.json`，尚未下載記錄。
 
 **已知限制（與模型無關）**
 - `timetable_guard` 有些問法解析不出起訖站，例如「林口到新北產業園區最近的車」、「A9到A3最近的車」，以及先問目的地、下一句才補起站的情況。這時就算模型查對了，網頁也只會顯示追問，需要另外修正。
+- 問題裡出現「機場捷運」時，例如「機場捷運可以帶寵物嗎？」，`timetable_guard` 會當成查班問題，顯示「請提供起站與目的站」，模型的回答不會出現在網頁上；改問「機捷可以帶寵物嗎？」則不會被擋。對照題組中 E03、E05（上一點）與 E06（這一點）在網頁上都只顯示追問，三個模型都一樣。
 
 ## 匯入 Ollama 失敗時的備案
 

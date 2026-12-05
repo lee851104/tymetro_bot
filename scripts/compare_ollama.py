@@ -12,7 +12,8 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from src.ollama_model import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, load_ollama_generator
+from src.ollama_model import (BASE_OLLAMA_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL,
+                              load_ollama_generator)
 from src.qwen_chat import QwenChat
 from src.station_routes import resolve_station
 from src.timetable import TAIPEI
@@ -20,7 +21,8 @@ from src.timetable import TAIPEI
 PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_CASES = PROJECT / 'data/eval/engine_comparison.jsonl'
 DEFAULT_OUTPUT = PROJECT / 'outputs/eval'
-DEFAULT_MODELS = (DEFAULT_OLLAMA_MODEL, 'tymetro-qwen35')
+# The untuned model against the current default (a fine-tuned one).
+DEFAULT_MODELS = (BASE_OLLAMA_MODEL, DEFAULT_OLLAMA_MODEL)
 # The timetable cache covers this date; it matches the 2026-12-05 web test.
 DEFAULT_AT = '2026-09-21T10:00:00+08:00'
 EXPECT_KINDS = {'route', 'clarify', 'no_tool'}
