@@ -20,6 +20,7 @@ from src.timetable_guard import ground_request, validate_form_route, CLARIFY
 
 PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_ADAPTER = PROJECT / 'outputs/airport_mrt_adapter/adapter'
+DEFAULT_LABEL = 'Qwen3 4B · 第二輪 LoRA'
 
 
 class ModelUnavailable(RuntimeError):
@@ -32,8 +33,9 @@ class QwenChat:
     history_turn_limit = 3
     session_limit = 32
 
-    def __init__(self, adapter=DEFAULT_ADAPTER, *, output_dir=None, loader=load_generator):
+    def __init__(self, adapter=DEFAULT_ADAPTER, *, output_dir=None, loader=load_generator, label=DEFAULT_LABEL):
         self.adapter = Path(adapter).resolve()
+        self.label = label
         self.output_dir = Path(output_dir) if output_dir else None
         self.loader = loader
         self.generate = None
@@ -68,7 +70,7 @@ class QwenChat:
 
     def metadata(self):
         return {'engine': 'qwen', 'model_loaded': self.status == 'ready',
-                'model_status': self.status, 'model_label': 'Qwen3 4B · 第二輪 LoRA',
+                'model_status': self.status, 'model_label': self.label,
                 'model_error': self.error, 'load_seconds': self.load_seconds,
                 'model_evidence': self.evidence, 'history_turn_limit': self.history_turn_limit,
                 'reply_language': 'zh', 'response_policy': 'qwen_with_grounded_timetable',
@@ -139,7 +141,7 @@ class QwenChat:
                 'engine': 'qwen', 'answer': {'zh': answer, 'en': answer},
                 'session_id': session_id, 'conversation_reset': is_reset,
                 'elapsed_seconds': round(time.perf_counter()-started, 2),
-                'model_label': 'Qwen3 4B · 第二輪 LoRA',
+                'model_label': self.label,
                 'tool_called': bool(result), 'actual_call': call,
                 'model_tool_called': bool(record.get('tool_result')), 'answer_source': source,
                 'tool_error': record.get('tool_error'),

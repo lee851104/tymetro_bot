@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from src.demo_chat import bootstrap, chat
+from src.ollama_model import DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, load_ollama_generator
 from src.qwen_chat import DEFAULT_ADAPTER, ModelUnavailable, QwenChat
 
 ROOT = Path(__file__).resolve().parents[1] / 'web'
@@ -88,8 +89,11 @@ class DemoServer(ThreadingHTTPServer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
-    parser.add_argument('--engine', choices=('qwen', 'timetable'), default='qwen')
+    parser.add_argument('--engine', choices=('qwen', 'ollama', 'timetable'), default='qwen')
     parser.add_argument('--adapter', type=Path, default=DEFAULT_ADAPTER)
+    parser.add_argument('--ollama-model', default=DEFAULT_OLLAMA_MODEL,
+                        help='Ollama model name from ollama create (engine ollama)')
+    parser.add_argument('--ollama-url', default=DEFAULT_OLLAMA_URL)
     args = parser.parse_args()
     server = DemoServer(('127.0.0.1', args.port), Handler)
     server.model_service = None
@@ -99,6 +103,12 @@ def main():
         os.environ['HF_HUB_OFFLINE'] = '1'
         os.environ['TRANSFORMERS_OFFLINE'] = '1'
         server.model_service = QwenChat(args.adapter, output_dir=project / 'outputs/demo/qwen')
+        server.model_service.start()
+    elif args.engine == 'ollama':
+        project = ROOT.parent
+        loader = lambda _adapter: load_ollama_generator(args.ollama_model, args.ollama_url)
+        server.model_service = QwenChat(output_dir=project / 'outputs/demo/ollama', loader=loader,
+                                        label=f'Qwen3.5 9B · Ollama ({args.ollama_model})')
         server.model_service.start()
     print(f'Airport MRT demo: http://127.0.0.1:{args.port}', flush=True)
     print(f'Engine: {args.engine}', flush=True)

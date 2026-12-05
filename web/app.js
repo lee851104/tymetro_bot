@@ -163,7 +163,7 @@ function renderResult() {
   } else area.append(node('p','result-answer',data.answer.zh));
   if(data.raw_output){
     const evidence=node('details','evidence');evidence.append(node('summary','','查詢依據'));
-    evidence.append(node('p','',`Qwen3 4B · ${data.elapsed_seconds} 秒。班次顯示依核對後的資料產生；原始模型文字可能有誤。`));
+    evidence.append(node('p','',`${data.model_label||'Qwen'} · ${data.elapsed_seconds} 秒。班次顯示依核對後的資料產生；原始模型文字可能有誤。`));
     evidence.append(node('pre','',JSON.stringify({sent_query:latest.sent,confirmed_query:data.confirmed_query,raw_model:data.raw_output},null,2)));area.append(evidence);
   }
 }
