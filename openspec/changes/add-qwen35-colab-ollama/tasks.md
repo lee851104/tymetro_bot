@@ -24,7 +24,7 @@
 
 - [x] 4.1 撰寫 `docs/qwen35-colab.md`（流程、與 4B 差異、步驟、已確認／未確認、備案）
 - [x] 4.2 全部測試 `python -m unittest discover -s tests` 通過（120 tests, OK）
-- [ ] 4.3 將變更 commit 並 push 到 GitHub，使筆記本可 clone 取得最新資料與轉換程式
+- [x] 4.3 將變更 commit 並 push 到 GitHub，使筆記本可 clone 取得最新資料與轉換程式
 
 ## Workflow follow-up
 
