@@ -1,13 +1,13 @@
 """Build reproducible conversational SFT data against the offline tool API."""
 
 import copy
-import hashlib
 import json
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from scripts.prepare_data import QA_SOURCE_DIR, build_records, split_records, write_jsonl
+from scripts.validate_training import content_sha256, validate_bundle
 from src.bot_tools import SYSTEM_PROMPT, TOOL_SCHEMA, dispatch_tool, render_answer
 
 
@@ -144,8 +144,7 @@ def build_training(root=ROOT):
         "schema_version": 1, "purpose": "small_scale_behavior_sft_trial", "seed": 42,
         "split_method": "fixed_scenario_groups", "train_ids": [r["id"] for r in train],
         "val_ids": [r["id"] for r in val],
-        "source_sha256": {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-                          for path in sources},
+        "source_sha256": {path.relative_to(root).as_posix(): content_sha256(path) for path in sources},
         "provenance_counts": dict(Counter(row["provenance"]["kind"] for row in rows)),
         "holdout": "data/eval/unseen_cases.jsonl is excluded from preparation and training",
     }
@@ -153,13 +152,11 @@ def build_training(root=ROOT):
 
 
 def main():
-    from scripts.validate_training import validate_bundle
-
     rows, train, val, manifest = build_training()
     for filename, records in (("all.jsonl", rows), ("train.jsonl", train), ("val.jsonl", val)):
         write_jsonl(OUTPUT / filename, records)
     manifest["file_sha256"] = {
-        filename: hashlib.sha256((OUTPUT / filename).read_bytes()).hexdigest()
+        filename: content_sha256(OUTPUT / filename)
         for filename in ("all.jsonl", "train.jsonl", "val.jsonl")}
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     errors = validate_bundle(ROOT)

@@ -19,6 +19,15 @@ def _nfkc(text):
     return unicodedata.normalize("NFKC", text)
 
 
+def content_sha256(path):
+    """SHA-256 of a text file as Git stores it, with CRLF counted as LF.
+
+    Windows checkouts (core.autocrlf) turn LF into CRLF, so hashing the raw
+    bytes gives each machine a different value for the same commit.
+    """
+    return hashlib.sha256(Path(path).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def check_station_arguments(label, args, said, route_codes, stations, aliases_path):
     """Arguments copy the traveler's wording and resolve to the reviewed stations."""
     errors = []
@@ -77,7 +86,7 @@ def validate_bundle(root=ROOT, data_dir=None):
             if not path.is_relative_to(base.resolve()):
                 errors.append(f"invalid manifest path: {name}")
                 continue
-            if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            if not path.exists() or content_sha256(path) != expected:
                 errors.append(f"changed input/output: {name}; rebuild training bundle")
     aliases_path = root / "data/station_aliases.json"
     try:

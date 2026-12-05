@@ -27,6 +27,20 @@ class TrainingBundleTests(unittest.TestCase):
         self.assertEqual(rows, written)
         self.assertFalse({r["scenario_group"] for r in train} & {r["scenario_group"] for r in val})
 
+    def test_crlf_checkout_matches_manifest(self):
+        # Windows checkouts (core.autocrlf) store text with CRLF; the same commit
+        # must validate there and on Linux, while real edits are still caught.
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            for path in (ROOT / "data/training").glob("*.json*"):
+                text = path.read_bytes().replace(b"\r\n", b"\n")
+                (output / path.name).write_bytes(text.replace(b"\n", b"\r\n"))
+            self.assertEqual(validate_bundle(ROOT, output), [])
+            train = output / "train.jsonl"
+            train.write_bytes(train.read_bytes().removesuffix(b"\r\n") + b" \r\n")
+            self.assertIn("changed input/output: train.jsonl; rebuild training bundle",
+                          validate_bundle(ROOT, output))
+
     def test_mutated_split_answer_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)
