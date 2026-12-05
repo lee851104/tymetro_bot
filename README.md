@@ -130,6 +130,12 @@ flowchart TB
 
 ## 6. 快速開始
 
+### Hugging Face 雲端展示
+
+已將同一份第二輪 LoRA 部署至 [Hugging Face Space](https://huggingface.co/spaces/lee851104/tymetro-bot)，使用 ZeroGPU 執行；不需要讓本機持續開機。介面、部署程式與 LoRA 已依使用者確認公開，可直接展示給面試人員。
+
+保留路線圖、深淺主題與中文聊天。ZeroGPU 可能排隊；雲端使用 BF16 基礎模型，本機為 4-bit，原始模型文字可能不同。已實測一般班次、末班及延續追問，[查看部署與驗證紀錄](reports/huggingface_deployment.md)。
+
 ### 先體驗介面與查班功能（不需要顯示卡）
 
 準備 **Git 與 Python 3.11**，在 Windows PowerShell 執行：
@@ -201,6 +207,7 @@ tymetro_bot/
 | 車站暱稱與歧義處理規則 | [應用程式採用的站名設定](data/station_aliases.json) |
 | 模型如何接入介面、如何核對班次 | [Qwen 接線紀錄](reports/qwen_demo_connection.md)・[普通車修正](reports/commuter_query_fix.md)・[視覺選站實測](reports/visual_station_picker.md) |
 | 發車看板設計與深淺主題 | [新版外觀與操作驗證](reports/theme_redesign.md) |
+| Hugging Face 部署與線上模型實測 | [部署操作](docs/huggingface.md)・[線上驗證](reports/huggingface_deployment.md) |
 | 為甚麼首末班能直接問、如何處理跨午夜 | [首末班查詢修正](reports/first_last_query.md) |
 | 訓練流程參考與本專案的調整 | [T4 教材對照](reports/notebook_training_review.md)・[Astronomy LoRA 專案對照](reports/astronomy_lora_review.md) |
 

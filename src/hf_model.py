@@ -42,7 +42,10 @@ def load_space_generator(adapter):
     base = AutoModelForCausalLM.from_pretrained(
         BASE_MODEL, revision=BASE_REVISION, dtype=torch.bfloat16,
         device_map='cuda', attn_implementation='sdpa', trust_remote_code=False)
-    model = PeftModel.from_pretrained(base, str(adapter), is_trainable=False)
+    # Read safetensors on CPU; their direct CUDA loader bypasses ZeroGPU emulation.
+    # PEFT then copies these small adapter tensors into the emulated CUDA modules.
+    model = PeftModel.from_pretrained(base, str(adapter), is_trainable=False,
+                                     torch_device='cpu')
     model.eval()
     if not model.peft_config:
         raise ValueError('Trained adapter did not load')

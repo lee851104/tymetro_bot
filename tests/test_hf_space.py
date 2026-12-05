@@ -7,15 +7,20 @@ from pathlib import Path
 
 os.environ['GRADIO_ANALYTICS_ENABLED'] = 'False'
 
-import httpx
-from gradio_client import Client
-
-from src.hf_server import make_server
+try:
+    import gradio
+except ModuleNotFoundError:
+    gradio = None
+if gradio is not None:
+    import httpx
+    from gradio_client import Client
+    from src.hf_server import make_server
 from src.qwen_chat import QwenChat
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@unittest.skipIf(gradio is None, 'Run cloud transport tests in the .venv-hf environment')
 class SpaceTransportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
