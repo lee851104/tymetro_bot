@@ -1,144 +1,109 @@
-# 機場捷運AI智慧助手
+**English** | [繁體中文](README.zh-TW.md)
 
-**利用 LoRA 微調模型，讓旅客透過簡單對話，快速取得所需的機場捷運資訊。**
+# Taoyuan Airport MRT AI Assistant
 
-**[立即試用｜機場捷運AI智慧助手](https://huggingface.co/spaces/lee851104/tymetro-bot)**
+**A LoRA fine-tuned assistant paired with deterministic timetable verification so travelers can check Airport MRT departures through simple conversation — without hallucinated schedules.**
 
-![機捷助手深色操作介面：左側為完整路線選站圖，右側顯示 A12 第一航廈至 A18 高鐵桃園的 23:58 普通車末班車，以及中文提問紀錄](docs/assets/operation-screenshot.png)
+**[▶ Try Live Demo on Hugging Face Spaces](https://huggingface.co/spaces/lee851104/tymetro-bot)**
 
-## 1. 專案目標與功能
+![Dark-mode UI: interactive 22-station route map on the left, showing the 23:58 Commuter last train from A12 Terminal 1 to A18 THSR Taoyuan and Chinese chat history on the right](docs/assets/operation-screenshot.png)
 
-查班次看似簡單，實際上需要同時確認：從哪站出發、要去哪站、搭普通車還是直達車，以及平日或假日的時刻表。
+---
 
-旅客可能只說「北車到第二航廈，下一班普通車幾點？」如果 AI 認錯站名、搞混車種，或把列車終點當成旅客目的地，就可能給出錯誤的乘車建議。
+## 1. Project Goals & Core Features
 
-本專案提供四項核心功能：
+Checking a train schedule requires aligning origin, destination, train type (Commuter vs. Express), and weekday/holiday calendars. When travelers ask *"Next commuter train from Taipei Main Station to Terminal 2?"*, a pure LLM can easily misread station aliases, mix up train types, or confuse a train's terminus with the passenger's destination.
 
-- **容易輸入：**提供全線 22 站的視覺選站，也接受中文問句與已審核的車站暱稱。
-- **有資料依據：**班次來自已整理、核對的本機時刻表，查詢時不必重新瀏覽官網。
-- **直接問首末班：**Qwen 聊天可問「A12 到 A18 末班車幾點」，依整個營運日及停靠規則查詢，包含跨午夜的列車。
-- **說清楚限制：**資訊不完整時先追問；接近發車的班次另外提醒，避免鼓勵旅客趕車。
+This system solves that with four core features:
+- **Frictionless Input:** Interactive 22-station visual route map plus natural Chinese chat supporting vetted station aliases.
+- **Grounded Schedule Data:** Departures are verified against curated, audited local timetables rather than memorized by the LLM.
+- **First & Last Train Queries:** Handles full operating-day queries including post-midnight departures (e.g., *"Last train from A12 to A18"*).
+- **Explicit Guardrails:** Asks clarifying questions when parameters are missing and flags departures within 3 minutes so travelers aren't encouraged to rush.
 
-例如：以 **2026-09-22 10:00（臺灣時間）**查詢 A1 台北車站 → A13 第二航廈的普通車，資料回傳 **10:08、10:23**，並確認這兩班可以不換車到達目的站。
+*Example:* Querying **2026-09-22 10:00 (Taiwan Time)** for `A1 Taipei Main Station → A13 Terminal 2` (Commuter) returns **10:08** and **10:23**, confirming direct arrival with no transfer.
 
-> 目前提供一般平假日的「預定發車時間」。班表資料範圍為 **2026-09-21～2026-10-04**，不含特殊活動、即時誤點、抵達時間、票價或轉乘規劃；超出資料範圍會明確告知。
+> **Data Scope:** Covers regular weekday/holiday scheduled departures from **2026-09-21 to 2026-10-04**. Excludes special events, live delays, arrival times, fares, and transfer routing; out-of-range queries are explicitly disclosed.
 
-## 2. 操作方式
+---
 
-上方為實際操作截圖：在 Qwen 模式輸入「A12 到 A18 末班車幾點」，介面顯示 2026-09-22 營運日的末班車為 **23:58 普通車**，並標示可到達 A18 高鐵桃園、不需換車。結果依本專案的一般班表產生。
+## 2. User Experience
 
-實際介面採車站發車看板設計，提供**暖白淺色／午夜藍深色**切換並記住偏好，支援手機與桌面。藍色代表普通車、紫色代表直達車；選好起訖站、車種及日期時間後，以大字發車時間呈現結果，也保留中文聊天入口。
+Designed after real station departure boards, the responsive UI supports **Warm Light / Midnight Dark** themes across desktop and mobile, color-coding Commuter (blue) and Express (purple) trains. Users can either click stations directly on the full route map or type natural-language questions and expand the verification trace to inspect the exact query parameters used.
 
-主畫面直接顯示完整路線圖，點選車站即可設定起訖；查詢後仍保留展開，可自行收合查詢條件。聊天時對話自動展開，以左右訊息泡泡與角色名稱區分旅客和機捷助手，也可自行收合。
+---
 
-操作方式：
+## 3. Tech Stack & Rationale
 
-1. 點選出發站或目的站欄位，再於路線圖選擇車站。
-2. 設定車種及出發日期時間，送出查詢後查看班次看板。
-3. 也可直接輸入中文問題，例如「A12 到 A18 末班車幾點」，並展開查詢依據確認結果來源。
+| Technology | Role | Rationale |
+|---|---|---|
+| **Qwen3-4B-Instruct-2507** | Base model for Chinese dialogue & tool calling | Unsloth 4-bit quantized build runs locally, enabling direct pre/post fine-tuning comparison |
+| **LoRA / QLoRA** | Parameter-efficient fine-tuning (`0.41%` trainable params) | Fits comfortably within 8 GB VRAM (RTX 4060) while keeping adapters modular (~33 MB) |
+| **Unsloth, PyTorch, Transformers, TRL, PEFT** | Training, saving & reloading pipeline | Reproducible workflow with full config, version, and evaluation tracking |
+| **Python + JSON / JSONL** | Timetables, dialogue datasets, deterministic engine & server | Human-auditable schedule data with exact rule verification and Git versioning |
+| **Vanilla HTML / CSS / JS** | Interactive route map, query form & departure cards | Zero frontend build step for instant local launch |
+| **Automated Tests** | Split integrity, tool schema, train-type filtering & UI consistency | Locks past bugs into regression checks |
 
-截圖與上述完整流程使用 Qwen 模式；免 GPU 的班表展示模式啟動方式見[快速開始](#6-快速開始)。
+---
 
-## 3. 技術選擇
-
-| 技術 | 在專案中做甚麼 | 為甚麼選它 |
-| --- | --- | --- |
-| **Qwen3-4B-Instruct-2507** | 作為中文問答與工具使用的基礎模型 | 採用 Unsloth 的 4-bit 量化版本，可在本機執行並比較訓練前後的行為 |
-| **LoRA／QLoRA** | 在既有模型上訓練一小組額外權重；基礎模型以 4-bit 載入 | 降低訓練所需的顯示卡記憶體，讓 8 GB 顯示卡也能完成這次試訓 |
-| **Unsloth、PyTorch、Transformers、TRL、PEFT** | 載入模型、執行訓練、保存與重載訓練結果 | 使用可重現的工具流程，保留設定、版本與評估紀錄 |
-| **Python＋JSON／JSONL** | 整理時刻表、訓練對話、查班規則與後端服務 | 班次能直接查表與驗證，資料也容易人工審查及版本追蹤 |
-| **HTML、CSS、JavaScript** | 製作視覺選站、查詢表單及班次卡片 | 不需要前端打包流程，方便本機啟動與展示 |
-| **自動檢查與測試** | 檢查資料切分、工具參數、車種篩選及前後端查詢條件 | 把曾經答錯的情境留下來，避免改版後再次出錯 |
-
-**LoRA 可以理解成替既有模型增加一份專案專用的「學習成果」。** 本次約訓練整體模型 **0.41%** 的參數；QLoRA 再降低基礎模型載入時的記憶體需求。這份額外權重稱為 adapter，必須搭配基礎模型使用。
-
-## 4. 系統架構
-
-專案有兩條流程：先整理資料、訓練模型，再把訓練結果放進查詢服務。
+## 4. System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph TRAIN[資料準備與訓練]
-        A[整理問答與車站暱稱] --> B[分開訓練資料與驗證資料]
-        B --> C[在本機顯示卡執行 QLoRA]
-        C --> D[保存、重載並比較訓練成果]
+    subgraph TRAIN[Data Preparation & Fine-Tuning]
+        A[Curate Q&A & Station Aliases] --> B[Group-Isolated Train / Val Split]
+        B --> C[Local QLoRA Training on RTX 4060]
+        C --> D[Save, Reload & Evaluate Adapter]
     end
-    subgraph APP[使用者查詢]
-        E[路線圖選站或中文提問] --> F[後端接收車站、車種與時間]
-        F --> G[Qwen 加上訓練後的 adapter]
-        G --> H[程式核對查詢條件並查班表]
+    subgraph APP[Inference & Schedule Verification]
+        E[Route Map Picker or Chinese Chat] --> F[Backend Receives Origin, Dest, Type & Time]
+        F --> G[Qwen3-4B + Fine-Tuned LoRA Adapter]
+        G --> H[Deterministic Rule & Timetable Verification]
         F --> H
-        I[已核對的本機時刻表] --> H
-        H --> J[顯示班次卡片或請使用者補充資訊]
+        I[Audited Local Timetable] --> H
+        H --> J[Render Departure Cards or Request Clarification]
     end
     D --> G
 ```
 
-**模型負責學習如何對話與使用工具；涉及發車時間、車種與停靠的回答，由程式依資料核對後產生。** 選站表單的欄位會直接保留，避免模型重新猜測使用者選了哪一站。
+**Design Separation:** The LLM learns conversation flow and tool calling, while **all departure times, train types, and stopping rules are verified deterministically in code**. Updating timetables requires updating only JSON data — never retraining the LLM.
 
-平假日依行政院公布的辦公日曆判斷，班次依一般班表整理。完整時刻表放在查詢資料中，訓練案例使用工具查出的班次；更新班次資料時，不必讓模型重新背下整份時刻表。
+---
 
-## 5. 實作成果與驗證
+## 5. Training Results & Verification
 
-### 完成可追查的本機 LoRA 訓練
+### Reproducible Local QLoRA Training (Round 2 — `2026-09-22`)
 
-從資料整理、訓練、保存權重，到在另一個程序重新載入，均有程式與紀錄可查。以下為 **2026-09-22 第二輪訓練實驗**的實測：
+| Metric | Result |
+|---|---|
+| Hardware | NVIDIA RTX 4060 (8 GB VRAM) |
+| Train / Val Split | 70 / 17 dialogues (group-isolated by scenario to prevent leakage) |
+| Training Setup | 1 epoch, 18 steps, LoRA rank 8 |
+| Validation Loss | **2.7883 → 1.6856** *(lower prediction error on val set; not task accuracy)* |
+| Training Time | ~**62 seconds** (including end-of-epoch validation) |
+| Artifact | ~**33 MB** LoRA adapter, verified for clean reload in a separate process |
 
-| 項目 | 結果 |
-| --- | --- |
-| 訓練設備 | NVIDIA RTX 4060，8 GB 顯示記憶體 |
-| 訓練／驗證資料 | 70／17 筆對話，依情境群組隔離 |
-| 訓練規模 | 1 輪、18 次更新；LoRA rank 8 |
-| 驗證 loss | **2.7883 → 1.6856**；代表驗證資料上的預測誤差下降，不是答對率 |
-| 訓練時間 | 約 **62 秒**，含該輪結束驗證；不含模型載入及後續回答評估 |
-| 訓練成果 | 約 **33 MB** 的 adapter，已驗證可重新載入並接上展示介面 |
+### Pre vs. Post Fine-Tuning Comparison (8 Fixed Dev Scenarios)
 
-為了確認模型實際改善多少，另用相同的 8 個驗證情境比較：
+| Check | Base Model | Round 2 LoRA |
+|---|---:|---:|
+| Correct tool call (7 tool-required cases) | 1 / 7 | **4 / 7** |
+| End-to-end response check passed (8 cases) | 0 / 8 | **2 / 8** |
 
-| 檢查項目 | 原始模型 | 第二輪 LoRA |
-| --- | ---: | ---: |
-| 7 題需要查工具的情境中，正確呼叫工具 | 1／7 | **4／7** |
-| 8 題中，完整回答檢查通過 | 0／8 | **2／8** |
+**Transparent Evaluation Scope:** This dev benchmark tracks incremental progress and keeps a separate 20-case holdout test set strictly isolated. Because the 4B model still makes tool/interpretation errors on its own, the application enforces deterministic timetable verification for every schedule answer. See [reports/training_round2.md](reports/training_round2.md) for the per-case breakdown.
 
-**評估範圍：**這組比較使用 8 個固定驗證情境，由 AI 開發代理逐題檢查，屬開發階段評估，不代表使用者驗收或獨立盲測。另有 20 題獨立測試資料保留隔離，不納入本次結果。模型在工具使用與回答解讀上仍有錯誤，因此應用程式另以班表核對產生班次答案；介面查詢結果與原始模型評分分別記錄。[查看完整訓練與逐題報告](reports/training_round2.md)。
+### Key Engineering Safeguards
+- **Bug-to-Rule Conversion:** Fixed an early bug where `A1 → A13` wrongly reported no commuter trains by explicitly separating passenger destination from train terminus ([reports/commuter_query_fix.md](reports/commuter_query_fix.md)).
+- **UI-to-Backend Echo Verification:** The backend echoes back the exact station codes, train type, and timestamp used; the frontend refuses to render cards if parameters mismatch ([reports/visual_station_picker.md](reports/visual_station_picker.md)).
+- **Data Provenance:** SHA-256 hashes track dataset and weight versions; raw model outputs are logged separately from rule-verified results.
 
-### 將真實錯誤改成可檢查的規則
+---
 
-曾出現「A1 到 A13 沒有普通車」的錯誤。修正後，程式會先找出符合車種與停靠條件的班次，再選最近兩班；也區分「旅客目的站」與「列車終點」。[查看修正與測試](reports/commuter_query_fix.md)。
+## 6. Quick Start
 
-### 確認使用者選的，就是實際查的
+### Cloud Demo (Hugging Face Spaces)
+Deployed with the Round 2 LoRA adapter on [Hugging Face Spaces (ZeroGPU)](https://huggingface.co/spaces/lee851104/tymetro-bot) — no local GPU required. *(Note: ZeroGPU runs BF16 base weights vs. local 4-bit, so phrasing may vary slightly; see [reports/huggingface_deployment.md](reports/huggingface_deployment.md).)*
 
-表單傳送明確站碼、車種與時間；後端回傳實際採用的條件，前端再次比對。若條件不一致，就不顯示該次班次卡片。[查看介面實測](reports/visual_station_picker.md)。
-
-### 資料、評估與回答都有依據
-
-- **隔離評估資料：**相同情境的改寫題不跨訓練與驗證集合，獨立測試題不參與訓練與調參。
-- **記錄資料版本：**保存來源與檔案指紋（SHA-256），可追查訓練用了哪版資料及權重。
-- **保留原始模型回答：**分開記錄模型輸出與程式核對結果，方便找出錯誤發生在哪一層。
-- **處理容易忽略的邊界：**3 分鐘內發車的班次另外提醒；若只剩末班，不會編造不存在的下一班。3 分鐘是本專案的提醒政策，不是官方進站時間。
-
-### 驗證實際操作流程
-
-| 驗證情境 | 紀錄結果 |
-| --- | --- |
-| 一般班次查詢 | Qwen 模式下，以 2026-09-22 10:00 查詢 A1 → A13 普通車，顯示 10:08、10:23 |
-| 末班車查詢 | 2026-09-22 營運日，A12 → A18 顯示 23:58 普通車；A12 → A13 則為隔日 00:28，依目的站停靠分別處理 |
-| 桌面與手機版面 | 完整路線圖版本已檢視 1280px 桌面與 390px 手機版面，無橫向溢出 |
-| 深淺主題與對話 | 切換主題保留查詢條件與結果；旅客、助手訊息分開呈現，對話可展開與收合 |
-
-以上為特定情境的操作驗證，紀錄見[首末班查詢](reports/first_last_query.md)及[介面與主題驗證](reports/theme_redesign.md)。
-
-## 6. 快速開始
-
-### Hugging Face 雲端展示
-
-已將同一份第二輪 LoRA 部署至 [Hugging Face Space](https://huggingface.co/spaces/lee851104/tymetro-bot)，使用 ZeroGPU 執行；不需要讓本機持續開機。介面、部署程式與 LoRA 已依使用者確認公開，可直接展示給面試人員。
-
-保留路線圖、深淺主題與中文聊天。ZeroGPU 可能排隊；雲端使用 BF16 基礎模型，本機為 4-bit，原始模型文字可能不同。已實測一般班次、末班及延續追問，[查看部署與驗證紀錄](reports/huggingface_deployment.md)。
-
-### 先體驗介面與查班功能（不需要顯示卡）
-
-準備 **Git 與 Python 3.11**，在 Windows PowerShell 執行：
+### Local Timetable Demo (No GPU Required — Python 3.11)
 
 ```powershell
 git clone https://github.com/lee851104/tymetro_bot.git
@@ -147,74 +112,32 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m scripts.serve_demo --engine timetable --port 8765
 ```
 
-開啟 [本機展示頁](http://127.0.0.1:8765/)，選擇 A1 → A13，日期設為 **2026-09-22**、時間 **10:00**，即可查詢資料範圍內的班次。按 `Ctrl+C` 停止服務。
+Open <http://127.0.0.1:8765/> and test `A1 → A13` on **2026-09-22 10:00** (uses Python standard library only; does not load Qwen/LoRA).
 
-此模式只需 Python 標準函式庫，提供介面與班表查詢，**不載入 Qwen 或 LoRA**；車種篩選在下方 Qwen 模式開放。若已有服務占用 8765，可改用其他連接埠。
+### Local Qwen + LoRA Mode (NVIDIA GPU)
 
-### 執行已訓練的 Qwen 模式
-
-需要相容的 NVIDIA GPU 與已安裝的訓練環境，詳見 [Windows 環境說明](config/README.md)。本機還需備妥：
-
-- 基礎模型快取：`models/huggingface/`
-- 本專案訓練的 adapter：`outputs/airport_mrt_adapter/adapter/`
+Requires an NVIDIA GPU with base weights cached in `models/huggingface/` and adapter in `outputs/airport_mrt_adapter/adapter/` (see [docs/development.md](docs/development.md) and [config/README.md](config/README.md)):
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.serve_demo --engine qwen --port 8765
 ```
 
-等待頁面顯示模型就緒，即可使用 LoRA 模型與普通車／直達車篩選。推論使用本機模型，不呼叫外部模型 API；服務僅開放本機連線。
+---
 
-**模型交付方式：**Git 儲存庫提供程式、訓練資料、設定與評估報告；基礎模型及 adapter 不隨儲存庫分發。全新複製後，可先執行免 GPU 的班表展示；要重現 Qwen 模式，請依[開發與重現指南](docs/development.md)下載基礎模型、檢查資料並訓練產生 adapter，再啟動服務。Qwen 模式需有可載入的 adapter 才能就緒。
+## 7. Documentation Index
 
-## 7. 技術文件與驗證紀錄
+| Topic | Document |
+|---|---|
+| Intended use, evaluation & limitations | [MODEL_CARD.md](MODEL_CARD.md) |
+| Round 2 training report & JSON metrics | [reports/training_round2.md](reports/training_round2.md) · [metrics.json](reports/training_round2_metrics.json) |
+| Reproduction guide & Windows env setup | [docs/development.md](docs/development.md) · [config/README.md](config/README.md) |
+| Timetable provenance & station aliases | [data/timetable/README.md](data/timetable/README.md) · [data/station_aliases.json](data/station_aliases.json) |
+| Bug fixes, UI checks & HF deployment logs | [commuter_query_fix.md](reports/commuter_query_fix.md) · [first_last_query.md](reports/first_last_query.md) · [huggingface_deployment.md](reports/huggingface_deployment.md) |
 
-### 專案目錄
+---
 
-```text
-tymetro_bot/
-├── README.md                 # 專案介紹、操作畫面與快速開始
-├── MODEL_CARD.md             # 模型用途、評估與限制
-├── config/                   # 模型模板與環境版本
-├── data/
-│   ├── raw/qa/               # 五份 QA Markdown 原稿
-│   ├── processed/            # 初版模擬資料，供歷史追查
-│   ├── training/             # 現行訓練與驗證資料、來源雜湊
-│   ├── eval/                 # 獨立測試題
-│   ├── review/               # 人工審查與修訂紀錄
-│   ├── timetable/            # 一般班表、停靠規則與日曆
-│   └── knowledge/            # 官方資訊來源快照
-├── src/                      # 查班規則、模型推論與服務模組
-├── scripts/                  # 資料準備、訓練、評估與啟動入口
-├── tests/                    # 自動化測試
-├── web/                      # 網頁介面
-├── deploy/                   # 部署設定與入口
-├── docs/                     # 開發指南、初版訓練計畫與圖片
-├── reports/                  # 訓練、資料核對與操作驗證報告
-└── .github/workflows/        # CI 檢查
-```
+## 8. Scope & Licensing
 
-小型資料與來源紀錄納入版本管理，方便重現；`models/`、`outputs/`、虛擬環境及部署暫存由 `.gitignore` 排除。各指令均在專案根目錄執行。
+Intended for portfolio demonstration, technical review, and local experimentation. Always consult official Taoyuan Metro announcements for actual travel.
 
-### 文件索引
-
-| 想了解的內容 | 文件 |
-| --- | --- |
-| 模型用途、評估範圍與不適用情境 | [模型說明](MODEL_CARD.md) |
-| QA 原稿與初版設計 | [QA 原稿索引](data/raw/qa/README.md)・[初版訓練計畫](docs/training-plan.md) |
-| 訓練設定、前後比較與錯誤分析 | [第二輪訓練報告](reports/training_round2.md)・[機器可讀指標](reports/training_round2_metrics.json) |
-| 重建資料、訓練、驗證與程式入口 | [開發與重現指南](docs/development.md)・[環境與模型格式](config/README.md) |
-| 時刻表來源、有效日期與平假日判定 | [班表資料說明](data/timetable/README.md)・[圖片核對紀錄](reports/timetable_image_review.md) |
-| 車站暱稱與歧義處理規則 | [應用程式採用的站名設定](data/station_aliases.json) |
-| 模型如何接入介面、如何核對班次 | [Qwen 接線紀錄](reports/qwen_demo_connection.md)・[普通車修正](reports/commuter_query_fix.md)・[視覺選站實測](reports/visual_station_picker.md) |
-| 發車看板設計與深淺主題 | [新版外觀與操作驗證](reports/theme_redesign.md) |
-| Hugging Face 部署與線上模型實測 | [部署操作](docs/huggingface.md)・[線上驗證](reports/huggingface_deployment.md) |
-| 為甚麼首末班能直接問、如何處理跨午夜 | [首末班查詢修正](reports/first_last_query.md) |
-| 訓練流程參考與本專案的調整 | [T4 教材對照](reports/notebook_training_review.md)・[Astronomy LoRA 專案對照](reports/astronomy_lora_review.md) |
-
-## 8. 使用範圍與授權
-
-本專案供作品展示、技術審查與本機實驗，班次資訊限於所附一般班表的日期範圍。實際乘車請以桃園捷運官方公告與現場資訊為準。
-
-**原創程式碼未授予開源授權。** 公開展示不等於授權自由重用或散布；如需取得額外使用授權，請洽著作權人。
-
-基礎模型、第三方套件與官方資料各自適用其來源條款；引用來源保留在對應的資料說明與報告中。本專案為獨立實作，未代表或獲得桃園捷運官方背書。
+**No open-source license is granted for original source code.** Public visibility does not authorize reuse or redistribution; please contact the copyright holder for licensing inquiries. Base models, third-party libraries, and official schedules remain subject to their respective licenses. This is an independent project not endorsed by Taoyuan Metro Corporation.
